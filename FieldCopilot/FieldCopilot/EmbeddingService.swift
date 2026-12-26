@@ -10,12 +10,25 @@ actor EmbeddingService {
     static let modelVersion = "qwen3-embedding-0.6b-f16-s512"
 
     private var embedder: QwenTextEmbedder?
+    private var loadTask: Task<Void, Error>?
     private(set) var dimension: Int = 0
+    var isLoaded: Bool { embedder != nil }
 
     private init() {}
 
+    /// Idempotent: concurrent callers share one load. The actor suspends
+    /// while the model loads, so a plain `embedder == nil` check would let a
+    /// second caller start a second ~1.2 GB load alongside the first.
     func load() async throws {
         guard embedder == nil else { return }
+        if let loadTask { return try await loadTask.value }
+        let task = Task { try await self.performLoad() }
+        loadTask = task
+        defer { loadTask = nil }
+        try await task.value
+    }
+
+    private func performLoad() async throws {
 
         guard let modelURL = Self.bundledModelURL() else {
             throw EmbeddingError.modelNotBundled
@@ -29,7 +42,11 @@ actor EmbeddingService {
         let embedder = try await QwenTextEmbedder(
             modelAt: modelURL,
             tokenizerAt: tokenizerURL,
-            computeUnits: .neuralEngine,
+            // Not the Neural Engine: iOS 27.3.1 can't compile this model for
+            // it, and the app then sat on its loading screen for over 15
+            // minutes. On an iPhone 17 Pro the GPU takes about a minute the
+            // first time, then uses the cached copy.
+            computeUnits: .gpu,
             prompts: .qwen3Embedding
         )
         print("[EmbeddingService] Loaded in \(String(format: "%.1f", Date().timeIntervalSince(start)))s, dim=\(embedder.dimension), seqLen=\(embedder.sequenceLength)")

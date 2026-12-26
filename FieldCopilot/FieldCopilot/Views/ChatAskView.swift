@@ -37,7 +37,18 @@ struct ChatAskView: View {
                 SourcesSheet(messageId: message.id)
             }
             // Checklist ticks on the job screen change what's suggested.
-            .onAppear { engine.refreshSuggestions() }
+            .onAppear {
+                engine.refreshSuggestions()
+                AIService.prewarmFoundation()
+            }
+            // Warm the on-device model while the tech is about to ask:
+            // a cold first call measured ~1.5 s vs ~0.4 s warm.
+            .onChange(of: inputFocused) {
+                if inputFocused && !engine.isGenerating { AIService.prewarmFoundation() }
+            }
+            .onChange(of: draft) { old, new in
+                if old.isEmpty && !new.isEmpty && !engine.isGenerating { AIService.prewarmFoundation() }
+            }
         }
     }
 
@@ -73,6 +84,19 @@ struct ChatAskView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
+        .overlay(alignment: .topTrailing) {
+            // Chats are saved per work order; this starts the one on screen over.
+            Button {
+                engine.newChat()
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .font(.body)
+                    .frame(width: 44, height: 44)
+            }
+            .disabled(engine.isGenerating || engine.messages.isEmpty)
+            .accessibilityLabel("New chat")
+            .padding(.trailing, 8)
+        }
         .background(.bar)
     }
 
@@ -114,7 +138,8 @@ struct ChatAskView: View {
                                 showJobActions: message.id == engine.pendingJobCompletionMessageId,
                                 openSources: { sourcesFor = message },
                                 onComplete: { engine.completeActiveJob() },
-                                onSkip: { engine.dismissJobActions() }
+                                onSkip: { engine.dismissJobActions() },
+                                onVote: { noteId, worked in engine.voteOnNote(noteId, worked: worked) }
                             )
                             .id(message.id)
                         }
@@ -176,12 +201,13 @@ struct ChatAskView: View {
             .overlay(Capsule().strokeBorder(.blue.opacity(0.3), lineWidth: 0.5))
         }
         .buttonStyle(.plain)
+        .disabled(engine.isGenerating)  // can't leave the job chat mid-answer
         .foregroundStyle(.blue)
     }
 
     private var inputArea: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if !engine.isTyping && draft.isEmpty {
+            if !engine.isGenerating && draft.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
                         .font(.caption2)
@@ -195,7 +221,7 @@ struct ChatAskView: View {
                     HStack(spacing: 8) {
                         ForEach(engine.suggestions) { suggestion in
                             Button {
-                                engine.send(suggestion.text)
+                                engine.send(suggestion.text, fromSuggestion: suggestion.kind)
                             } label: {
                                 SuggestionChip(suggestion: suggestion)
                             }
@@ -232,6 +258,7 @@ struct ChatAskView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
+                .accessibilityLabel("Send")
             }
         }
         .padding(.horizontal, 14)
@@ -253,7 +280,7 @@ struct ChatAskView: View {
     }
 
     private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespaces).isEmpty && !engine.isTyping
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !engine.isGenerating
     }
 
     private func send() {
@@ -326,6 +353,7 @@ private struct MessageRow: View {
     let openSources: () -> Void
     var onComplete: () -> Void = {}
     var onSkip: () -> Void = {}
+    var onVote: (String, Bool) -> Void = { _, _ in }
 
     /// Inline markdown (bold, italics, code) rendered rather than shown as
     /// literal asterisks - Qwen in particular bolds key numbers.
@@ -357,7 +385,7 @@ private struct MessageRow: View {
                 .frame(maxWidth: 320, alignment: message.isUser ? .trailing : .leading)
 
             if let tip = message.tip {
-                FieldNoteTipCard(tip: tip, viewer: viewer)
+                FieldNoteTipCard(tip: tip, viewer: viewer) { worked in onVote(tip.chunkId, worked) }
             }
 
             if !message.isUser && !message.rankedPool.isEmpty {
@@ -411,6 +439,18 @@ private struct FieldNoteTipCard: View {
     /// The tech reading the chat, so the card can distinguish their own
     /// saved note from knowledge shared by someone else.
     let viewer: String
+    /// Team memory: the viewer says whether the fix worked for them.
+    var onVote: (Bool) -> Void = { _ in }
+
+    private var confirmedByMe: Bool { tip.noteConfirmedBy.contains(viewer) }
+    private var disputedByMe: Bool { tip.noteDisputedBy.contains(viewer) }
+
+    private var trustLine: String? {
+        var parts: [String] = []
+        if !tip.noteConfirmedBy.isEmpty { parts.append("Worked for \(tip.noteConfirmedBy.joined(separator: ", "))") }
+        if !tip.noteDisputedBy.isEmpty { parts.append("Didn't work for \(tip.noteDisputedBy.joined(separator: ", "))") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     private var isOwn: Bool { tip.fieldNoteAuthor == viewer }
 
@@ -441,11 +481,37 @@ private struct FieldNoteTipCard: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)
+            if let trustLine {
+                Text(trustLine)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            if !isOwn {
+                HStack(spacing: 8) {
+                    voteButton("Worked for me", icon: "hand.thumbsup", active: confirmedByMe, tint: .green) { onVote(true) }
+                    voteButton("Didn't work", icon: "hand.thumbsdown", active: disputedByMe, tint: .orange) { onVote(false) }
+                }
+                .padding(.top, 4)
+            }
         }
         .padding(13)
         .frame(maxWidth: 320, alignment: .leading)
         .background(.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.green.opacity(0.4), lineWidth: 0.5))
+    }
+
+    private func voteButton(_ title: String, icon: String, active: Bool, tint: Color,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: active ? icon + ".fill" : icon)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .background(tint.opacity(active ? 0.22 : 0.1), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(tint)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -634,6 +700,7 @@ private struct SuggestionChip: View {
         case .team: "person.2"
         case .parts: "shippingbox"
         case .history: "clock.arrow.circlepath"
+        case .experience: "chart.bar.doc.horizontal"
         case .closeOut: "checkmark.seal"
         case .followUp: "sparkles"
         case .script, .general: nil

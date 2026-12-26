@@ -7,7 +7,13 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "FieldDispatcher",
-            dependencies: ["CouchbaseLiteSwift"]
+            dependencies: ["CouchbaseLiteSwift"],
+            // Newer SwiftPM build systems (Swift 6.4+) don't add an
+            // @executable_path rpath, so `swift run` can't find the
+            // CouchbaseLiteSwift.framework copied next to the binary.
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path"])
+            ]
         ),
         // The same Couchbase Lite enterprise xcframework the iPhone app uses
         // (its macOS slice). Basic replication only — no vector search here.

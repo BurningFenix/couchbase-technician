@@ -4,7 +4,9 @@ import SwiftUI
 /// request flow persisted to the parts collection.
 struct PartsView: View {
     @Environment(DatabaseManager.self) private var dbManager
+    @Environment(AppRouter.self) private var router
     @State private var parts: [Part] = []
+    @State private var position = ScrollPosition(idType: String.self)
 
     private var requestedCount: Int { parts.filter { $0.requested == true }.count }
     private var lowOrOutCount: Int { parts.filter { $0.stockLevel != .ok }.count }
@@ -35,19 +37,35 @@ struct PartsView: View {
                         PartCard(part: part) {
                             toggleRequest(part)
                         }
+                        .id(part.id)
+                        .siriEntity(part: part.id)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal)
                 .padding(.bottom, 16)
             }
+            .scrollPosition($position, anchor: .center)
             .navigationTitle("Parts")
             .navigationSubtitle("Van stock · Truck 07")
-            .onAppear(perform: refresh)
+            .onAppear {
+                refresh()
+                showRequestedPart()
+            }
+            .onChange(of: dbManager.partsRevision) { refresh() }
+            .onChange(of: router.partToShow) { showRequestedPart() }
         }
     }
 
     private func refresh() {
         parts = (try? dbManager.allParts()) ?? []
+    }
+
+    /// Scrolls to the part Siri was asked to open.
+    private func showRequestedPart() {
+        guard let id = router.partToShow else { return }
+        router.partToShow = nil
+        withAnimation { position.scrollTo(id: id, anchor: .center) }
     }
 
     private func toggleRequest(_ part: Part) {
@@ -115,7 +133,9 @@ private struct PartCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if canRequest {
+                // A pending request stays tappable (to withdraw it) even
+                // after a restock syncs in.
+                if canRequest || isRequested {
                     Button(action: onRequest) {
                         Text(isRequested ? "Requested ✓" : ((part.warehouseQty ?? 0) > 0 ? "Request" : "Reorder"))
                             .font(.footnote.weight(.bold))

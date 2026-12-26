@@ -18,6 +18,10 @@ struct SettingsView: View {
                 Section {
                     ForEach(DemoUser.allCases) { user in
                         Button {
+                            // Re-tapping the signed-in tech would needlessly
+                            // tear down and restart sync.
+                            guard user.rawValue != activeUserRaw else { return }
+                            JobClock.shared.clockOut()  // it belongs to the tech signing out
                             activeUserRaw = user.rawValue
                             chatEngine.activeUser = user
                             // Re-authenticate to App Services as this tech so
@@ -107,6 +111,34 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        MemoryView()
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "brain.head.profile.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .background(
+                                    LinearGradient(colors: [.indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("What Field Assist knows about \(chatEngine.activeUser.displayName)")
+                                    .font(.body.weight(.semibold))
+                                Text(memorySummary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    Text("Memory")
+                }
+                .onAppear { chatEngine.reloadTechFacts() }
+
+                Section {
                     HStack(spacing: 12) {
                         Circle()
                             .fill(statusColor)
@@ -153,20 +185,23 @@ struct SettingsView: View {
                         showResetConfirm = true
                     }
                 } footer: {
-                    Text("Restores all work orders, assets, and parts to their starting state, and clears both techs' chats and shared field notes.")
+                    Text("Restores all work orders, assets, service history and parts to their starting state, and clears both techs' saved chats, remembered facts and shared field notes.")
                 }
             }
             .navigationTitle("Settings")
             .confirmationDialog("Reset the demo?", isPresented: $showResetConfirm, titleVisibility: .visible) {
                 Button("Reset everything to defaults", role: .destructive) {
+                    // ChatEngine stops in-flight work, re-seeds the data and
+                    // refreshes, in that order.
                     chatEngine.resetDemo()
-                    try? dbManager.resetToSeed()
                     refreshStats()
                 }
             } message: {
                 Text("Completed work orders return to assigned, timers and checklists reset, requested parts clear, and all conversations and shared field notes are deleted.")
             }
             .onAppear(perform: refreshStats)
+            // Notes and docs synced from the other tech change the counts.
+            .onChange(of: dbManager.lastSyncDate) { refreshStats() }
         }
     }
 
@@ -227,6 +262,15 @@ struct SettingsView: View {
     private var lastSyncLabel: String {
         guard let date = dbManager.lastSyncDate else { return "—" }
         return date.formatted(.relative(presentation: .numeric))
+    }
+
+    private var memorySummary: String {
+        let facts = chatEngine.techFacts.count
+        let a = chatEngine.techActivity
+        var parts = ["\(facts) thing\(facts == 1 ? "" : "s") you told it"]
+        if a.jobsCompleted > 0 { parts.append("\(a.jobsCompleted) job\(a.jobsCompleted == 1 ? "" : "s") done") }
+        if a.questionsAsked > 0 { parts.append("\(a.questionsAsked) question\(a.questionsAsked == 1 ? "" : "s")") }
+        return parts.joined(separator: " · ")
     }
 
     private func refreshStats() {

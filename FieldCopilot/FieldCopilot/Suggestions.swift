@@ -2,11 +2,11 @@ import Foundation
 
 /// One suggested-prompt chip; tapping it sends `text`.
 struct Suggestion: Identifiable, Hashable, Sendable {
-    enum Kind: Sendable { case script, measure, howTo, fault, team, parts, history, closeOut, followUp, general }
+    enum Kind: Sendable { case script, measure, howTo, fault, team, parts, history, experience, closeOut, followUp, general }
 
     /// At most one chip per category is shown, so the row is a mix:
     /// diagnose / measure / parts / close-out (plus team and history).
-    enum Category: Sendable { case script, diagnose, measure, parts, closeOut, team, history }
+    enum Category: Sendable { case script, diagnose, measure, parts, closeOut, team, history, experience }
 
     let kind: Kind
     let text: String
@@ -26,6 +26,7 @@ struct Suggestion: Identifiable, Hashable, Sendable {
         case .closeOut: .closeOut
         case .team: .team
         case .history: .history
+        case .experience: .experience
         case .howTo, .fault, .followUp, .general: .diagnose
         }
     }
@@ -37,7 +38,7 @@ struct Suggestion: Identifiable, Hashable, Sendable {
     var needsRetrievalCheck: Bool {
         switch kind {
         case .howTo, .fault, .team, .followUp, .general: true
-        case .script, .measure, .parts, .history, .closeOut: false
+        case .script, .measure, .parts, .history, .experience, .closeOut: false
         }
     }
 }
@@ -58,6 +59,8 @@ struct SuggestionContext: Sendable {
     var lastAnswer: String?
     /// The tech reported a fix in this chat (a field note was saved).
     var fixReported = false
+    /// What has fixed this job's fault before (procedural memory).
+    var experience: Experience?
     /// Model-written follow-ups for the last answer; only fill spare slots.
     var aiFollowUps: [String] = []
     /// The next scripted demo prompt, if this is a demo work order.
@@ -139,6 +142,14 @@ enum SuggestionEngine {
             if let code = faultCodes(in: job.title + " " + job.reported).first {
                 out.append(Suggestion(kind: .fault, text: "What does \(code) mean on the \(job.assetModel)?",
                                       score: fresh ? 100 : 30, askedIfContains: [code.lowercased()]))
+            }
+            // Team experience: answered from the counted past fixes in the
+            // job briefing, so it needs no retrieval check.
+            if let exp = ctx.experience, exp.total >= 2, !ctx.fixReported {
+                out.append(Suggestion(kind: .experience,
+                                      text: "What has fixed \(exp.faultCode) on the \(exp.assetModel) before?",
+                                      score: fresh ? 99 : 70,
+                                      askedIfContains: ["fixed \(exp.faultCode.lowercased())", "what usually", "fixed it before"]))
             }
             if let part = ctx.part {
                 out.append(Suggestion(kind: .parts,
@@ -229,12 +240,19 @@ enum SuggestionEngine {
         var chosen: [Suggestion] = []
         var categories = Set<Suggestion.Category>()
         for c in candidates where !categories.contains(c.category) {
+            if Task.isCancelled { break }
             if c.needsRetrievalCheck, !(await isAnswerable(c)) { continue }
             chosen.append(c)
             categories.insert(c.category)
             if chosen.count == maxShown { break }
         }
         return chosen
+    }
+
+    /// AI follow-ups rank below every rule chip and only ever take an empty
+    /// diagnose slot, so the model call is skipped when none could show.
+    static func followUpsCouldShow(_ chosen: [Suggestion]) -> Bool {
+        chosen.count < maxShown && !chosen.contains { $0.category == .diagnose }
     }
 
     // MARK: Helpers

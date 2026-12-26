@@ -58,11 +58,97 @@ database both run on the phone.
   at most one chip per category is shown. Demo work orders still show their
   scripted prompt first.
 
+### Siri, the Lock Screen and Spotlight
+
+A technician with gloves on can run the job by voice. Every action below reads
+or writes Couchbase Lite on the phone, with no network call from the app.
+
+| Ask Siri | What happens |
+|---|---|
+| "What's my next job?" · "Any emergencies?" | The next stop, or the day's list |
+| "Brief me on this job" | Reported problem, past fixes, part needed, next step |
+| "What's the next step?" · "Check that off" · "Undo that step" | Reads or updates the checklist |
+| "Suction is 118 and the line is 43" | The app's calculator works out superheat and compares it with the unit's manual |
+| "Do I have a contactor?" · "Order me one" | Van and warehouse stock. A request asks first |
+| "What fixed E11 before?" | The team's past fixes, counted |
+| "What does E11 mean?" | What the manual says it is, and what fixed it before |
+| "What does the manual say about testing motor insulation?" | Passages from the manuals and field notes, with the page. Say "the manual": Siri may answer a general how-to question from the web |
+| "Clock me in" · "Close out this job" | Time on site, and sign-off. Sign-off asks first |
+| "Ask Field Assist why the line is frosting" | Opens the app's own assistant with the question |
+
+- **iOS 27.3 with Siri AI** (Apple's developer preview): the actions are
+  `ToolIntent`s, so Siri picks them from ordinary wording. The app's name isn't
+  needed while the app is on screen or a job is clocked in; otherwise say "in
+  FieldCopilot". Two app skills (`Skills.skillsbundle`) tell Siri how to help
+  with a diagnosis and a close-out. The preview only works in builds run from
+  Xcode or internal TestFlight.
+- **iOS 27.0 to 27.2:** the same actions are App Shortcuts with fixed phrases
+  that include the app's name. They also appear in Spotlight and Shortcuts.
+- **"This job", "the second one":** screens tell Siri what they show. Work
+  orders, units and parts are also in Spotlight. Only the signed-in tech's jobs
+  are indexed.
+- **Live Activity:** clocking in puts the job on the Lock Screen and in the
+  Dynamic Island, with time on site and the next step. The clock keeps running
+  when you leave the job screen, until you clock out, complete the job or clock
+  in to another one.
+- **Safety:** completing a job and requesting a part need an unlocked phone and
+  a spoken or tapped confirmation. If it isn't clear which job you mean, Siri
+  asks before changing anything.
+- **Sync:** a change Siri makes while the app is closed is saved on the phone,
+  and syncs the next time the app is open.
+
+The code is in `FieldCopilot/FieldCopilot/Intents/`, `JobClock.swift` and
+`FieldCopilotWidgets/`.
+
+### Speed
+
+Each message does as little serial work as it can: app-written chips and
+small talk skip the routing call; Qwen gets only the tools a message can
+use, and a clear gauge reading is calculated by the app before generation
+so the answer takes one pass instead of two; Qwen's history is capped to the
+latest summary plus 6 turns; answers aim for ~120 words; background work
+(fix check, remembered facts, AI follow-ups, auto-compaction) runs after the
+answer, is skipped when it can't change anything, and gives way to the next
+question; the on-device model is prewarmed while the tech types; and Qwen
+runs a warm-up pass at load so the first question doesn't compile kernels.
+Measured on an Apple Silicon Mac (Release, WO-4821 prompts): Qwen's time to
+first word went from 8-9 s to ~2 s on reading questions, and totals from ~12 s
+to ~4.5 s.
+
+### Agent memory
+
+The assistant remembers in five ways, all offline-first:
+
+- **Job memory.** Each work order's chat (and general chat) is saved on the
+  device per technician, so reopening a job picks up where it left off, even
+  after a restart. **New chat** starts over.
+- **Unit memory.** Completing a job turns its chat into a structured service
+  record (summary, fault code, readings, cause, fix) in the synced
+  `serviceHistory` collection. The next visit, by anyone, starts from it.
+- **Team memory.** Before a field note is saved it's compared with the team's
+  existing notes: a repeat becomes a confirmation of the original, a
+  correction replaces it (the old note drops out of search but stays on
+  record). Techs can mark a tip **Worked for me** or **Didn't work**, and that
+  trust adjusts ranking for everyone.
+- **Experience (what has fixed this before).** Past fixes for a fault code on
+  a model are counted from service records and notes ("EEV harness chafed ×2,
+  suction sensor strap loose ×1"), added to the job briefing, and offered as a
+  suggested prompt. Cause labels are reused across jobs so they can be counted.
+- **Tech memory.** Two halves, both given to the model with every answer:
+  facts a tech *states* about themselves (preferences, experience, kit), saved
+  by a `rememberFact` tool plus a background pass that keeps only facts
+  actually stated; and a profile *observed* from their work (jobs completed,
+  equipment worked on most, recurring question topics, notes shared and who
+  confirmed them), computed from data so it never invents anything. Stated
+  facts shape answers (e.g. the calculator answers in °C). **Settings →
+  Memory** shows both, and stated facts can be swiped away.
+
 ---
 
 ## Requirements
 
-- macOS with **Xcode 26.6+** (the app targets iOS 27; Core AI is iOS 27-only)
+- macOS with **Xcode 27.3+** (the app runs on iOS 27.0 and later; the Siri AI
+  tools need the iOS 27.3 SDK)
 - An iPhone that supports **Apple Intelligence** (the Foundation model backend)
 - A **Couchbase Capella** account (free tier is fine) — only needed for sync
 - ~4 GB free disk for the SDKs and the embedding model, plus ~2.4 GB on the
@@ -209,6 +295,9 @@ seed into an empty database, so this loads the current demo data).
    see why hybrid retrieval wins.
 6. On the Mac, **Generate sample** → **Create & sync** → it appears on the phone.
 
+7. Clock in to a job, lock the phone, and look at the Lock Screen. On iOS 27.3,
+   ask Siri "what's the next step?".
+
 Turn on Airplane Mode and repeat steps 1–5. Everything still works.
 
 ---
@@ -271,9 +360,12 @@ build fails, read the actual error before changing anything.
 | Connects fine but never receives documents | The App User lacks **read** channel access. Set admin channels to `*` on every collection, then stop/start sync. |
 | A device's own documents reach Capella, but a new one won't push | A document id reused after a delete conflicts with the remote tombstone. Use fresh ids. |
 | *"Core AI requires the Metal Toolchain"* | Xcode-beta toolchain issue. The committed project already routes around it (see step 4). |
-| First launch is slow | Expected — the embedding model compiles on-device once, then caches. |
+| First launch is slow, or stays on "Loading embedding model..." | Expected — the embedding model compiles on-device once, then caches. It compiles again after an iOS update: about a minute on an iPhone 17 Pro with iOS 27.3.1, then under 2 seconds per launch. Keep the app open and the phone unlocked while it does. |
 | Xcode stops on the MLX plugin/macro | Click **Trust & Enable**. |
-| WO-4821 still says "E11 high-pressure fault" | The device seeded before the demo data changed. **Settings → Reset demo to defaults**. |
+| *"Unable to resolve … 'SwiftSyntax'"* in `MLXHuggingFaceMacros` after updating Xcode | The build folder still points at macro libraries from the old Xcode. Quit Xcode, delete `~/Library/Developer/Xcode/DerivedData/FieldCopilot-*`, and build again (slow once). |
+| Siri answers from the web, or says the app can't do that | Open the app once so its work orders load, then say "in FieldCopilot". Siri AI tools need iOS 27.3, Apple Intelligence on, and a build run from Xcode or internal TestFlight. |
+| WO-4821 still says "E11 high-pressure fault", or answers don't mention A-204's past E11 jobs | The device seeded before the demo data changed. **Settings → Reset demo to defaults**. |
 | *"Qwen unavailable — using Foundation model…"* | Qwen hit an error (still loading, or a failed load) and the Foundation model answered instead. Check the Xcode console for the `[AIService] Qwen failed` line. |
 | App killed after a few Qwen turns (`CriticalMemoryPressure` in the log) | Fixed: the app now caps and clears MLX's GPU buffer cache. If it returns, check nothing else raised `Memory.cacheLimit`. |
 | Xcode shows `'weak' ownership of capture 'self'…` warnings | Stale issues from an older build. **Product → Clean Build Folder**, then build. |
+| Chat answers feel slow, especially on Qwen | Run a **Release** build: in Debug, MLX's C++ core compiles unoptimized (`-O0`). Edit Scheme → Run → Build Configuration → Release, then **Product → Clean Build Folder**. Also in Run → Diagnostics turn off **Metal API Validation**, and in Options set **GPU Frame Capture** to Disabled. For timings, launch from the Home Screen rather than from Xcode. The Xcode console prints a `[Latency]` line per message (route, embed, search, first token, total) and a `[Qwen]` line per generation pass (prefill and decode speed). |

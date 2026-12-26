@@ -11,6 +11,7 @@ struct ManualLink: Hashable { let model: String; let title: String }
 
 struct AssetsView: View {
     @Environment(DatabaseManager.self) private var dbManager
+    @Environment(AppRouter.self) private var router
     @State private var assets: [Asset] = []
     @State private var jobs: [Job] = []
 
@@ -25,7 +26,8 @@ struct AssetsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var router = router
+        NavigationStack(path: $router.assetsPath) {
             ScrollView {
                 VStack(spacing: 12) {
                     ForEach(assets) { asset in
@@ -33,6 +35,7 @@ struct AssetsView: View {
                             AssetCard(asset: asset, openWOs: openWOCount(asset))
                         }
                         .buttonStyle(.plain)
+                        .siriEntity(asset: asset.id)
                     }
                 }
                 .padding(.horizontal)
@@ -41,8 +44,10 @@ struct AssetsView: View {
             .navigationTitle("Assets")
             .navigationSubtitle(subtitle)
             .navigationDestination(for: String.self) { assetId in
-                if let asset = assets.first(where: { $0.id == assetId }) {
+                // Siri can open a unit before this list has loaded.
+                if let asset = (assets.isEmpty ? (try? dbManager.allAssets()) ?? [] : assets).first(where: { $0.id == assetId }) {
                     AssetDetailView(asset: asset)
+                        .siriFocus(asset: asset.id)
                 }
             }
             .onAppear {
@@ -146,7 +151,7 @@ struct AssetDetailView: View {
                 }
 
                 Button {
-                    chatEngine.assetContext = (
+                    chatEngine.startAssetChat(
                         label: "\(asset.name.components(separatedBy: " — ").first ?? asset.name) · \(asset.assetTag)",
                         model: asset.model
                     )
@@ -158,6 +163,7 @@ struct AssetDetailView: View {
                         .padding(.vertical, 13)
                 }
                 .buttonStyle(.plain)
+                .disabled(chatEngine.isGenerating)
                 .foregroundStyle(.blue)
                 .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
 
@@ -310,6 +316,7 @@ struct ManualView: View {
     }
 
     var body: some View {
+        let sections = sections  // grouped once per render, not per use
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if chunks.isEmpty {
@@ -320,7 +327,7 @@ struct ManualView: View {
                     )
                     .padding(.top, 60)
                 } else {
-                    Text("\(chunks.count) sections · synced to this device")
+                    Text("\(sections.count) sections · synced to this device")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 

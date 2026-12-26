@@ -62,7 +62,8 @@ struct WorkView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var router = router
+        NavigationStack(path: $router.workPath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 10) {
@@ -96,6 +97,7 @@ struct WorkView: View {
                                 JobCard(job: job)
                             }
                             .buttonStyle(.plain)
+                            .siriEntity(job: job.id)
                         }
                     }
                 }
@@ -106,7 +108,7 @@ struct WorkView: View {
             .navigationTitle("Today")
             .navigationSubtitle(dateLine)
             .navigationDestination(for: String.self) { jobId in
-                JobDetailView(jobId: jobId, onJobChanged: refresh)
+                JobDetailView(jobId: jobId)
             }
             .onAppear(perform: refresh)
             // Mirror synced changes live (dispatched WOs, resets, completions

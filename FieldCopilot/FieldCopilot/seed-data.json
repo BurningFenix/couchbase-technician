@@ -1967,6 +1967,38 @@
       "date": "2026-03-09",
       "summary": "Annual PM. Replaced final filters, greased fan bearings, bled chilled water coil. VFD min speed confirmed at 30 Hz.",
       "technician": "S. Whitfield"
+    },
+    {
+      "id": "svc::A-204::2025-07-18",
+      "assetTag": "A-204",
+      "date": "2025-07-18",
+      "summary": "E11 low-superheat call. The suction temperature sensor strap had worked loose and the bulb slid off the line, so the EEV overfed. Re-strapped and insulated the sensor; superheat back to 9°F.",
+      "technician": "M. Alvarez",
+      "workOrder": "WO-3977",
+      "faultCode": "E11",
+      "readings": [
+        "superheat 2.5°F before",
+        "superheat 9°F after"
+      ],
+      "cause": "Loose suction temperature sensor strap; the bulb was off the line.",
+      "causeCategory": "Suction sensor strap loose",
+      "fix": "Re-strapped and insulated the suction temperature sensor."
+    },
+    {
+      "id": "svc::A-204::2026-03-02",
+      "assetTag": "A-204",
+      "date": "2026-03-02",
+      "summary": "E11 again. The EEV stepper harness insulation had rubbed through near the condenser fan bracket and the valve stuck open. Taped the harness; E11 cleared.",
+      "technician": "J. Park",
+      "workOrder": "WO-4410",
+      "faultCode": "E11",
+      "readings": [
+        "superheat 3.0°F before",
+        "superheat 9.5°F after"
+      ],
+      "cause": "EEV stepper harness chafed at the condenser fan bracket, so the valve stuck open.",
+      "causeCategory": "EEV harness chafed",
+      "fix": "Taped the damaged section of the harness."
     }
   ],
   "parts": [

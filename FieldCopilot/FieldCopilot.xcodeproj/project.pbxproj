@@ -18,7 +18,25 @@
 		AA000511 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = AA000502 /* MLXLMCommon */; };
 		AA000512 /* MLXHuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = AA000503 /* MLXHuggingFace */; };
 		AA000513 /* HuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = AA000451 /* HuggingFace */; };
+		AA000610 /* FieldCopilotWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA000601 /* FieldCopilotWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AA000611 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA000600;
+			remoteInfo = FieldCopilotWidgets;
+		};
+		AA000711 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA000010;
+			remoteInfo = FieldCopilot;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
 		49A7E2632FF13DBC0076B295 /* Embed Frameworks */ = {
@@ -33,6 +51,17 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA000612 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA000610 /* FieldCopilotWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +71,8 @@
 		AA000200 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Secrets.xcconfig; path = FieldCopilot/Secrets.xcconfig; sourceTree = "<group>"; };
 		AA000300 /* qwen3-embedding-0.6b_float16_s512_static.aimodel */ = {isa = PBXFileReference; explicitFileType = folder; name = "qwen3-embedding-0.6b_float16_s512_static.aimodel"; path = "Qwen3Embedding/qwen3-embedding-0.6b_float16_s512_static.aimodel"; sourceTree = "<group>"; };
 		AA000301 /* Qwen3Tokenizer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Qwen3Tokenizer; path = Qwen3Embedding/Qwen3Tokenizer; sourceTree = "<group>"; };
+		AA000601 /* FieldCopilotWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FieldCopilotWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA000701 /* FieldCopilotSiriTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FieldCopilotSiriTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -53,6 +84,13 @@
 			);
 			target = AA000010 /* FieldCopilot */;
 		};
+		AA000603 /* Exceptions for "FieldCopilotWidgets" folder in "FieldCopilotWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = AA000600 /* FieldCopilotWidgets */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -62,6 +100,24 @@
 				AA000099 /* Exceptions for "FieldCopilot" folder in "FieldCopilot" target */,
 			);
 			path = FieldCopilot;
+			sourceTree = "<group>";
+		};
+		AA000602 /* FieldCopilotWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AA000603 /* Exceptions for "FieldCopilotWidgets" folder in "FieldCopilotWidgets" target */,
+			);
+			path = FieldCopilotWidgets;
+			sourceTree = "<group>";
+		};
+		AA000604 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		AA000702 /* FieldCopilotSiriTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FieldCopilotSiriTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -78,6 +134,20 @@
 				AA000511 /* MLXLMCommon in Frameworks */,
 				AA000512 /* MLXHuggingFace in Frameworks */,
 				AA000513 /* HuggingFace in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA000606 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA000706 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -105,6 +175,9 @@
 			isa = PBXGroup;
 			children = (
 				AA000003 /* FieldCopilot */,
+				AA000604 /* Shared */,
+				AA000602 /* FieldCopilotWidgets */,
+				AA000702 /* FieldCopilotSiriTests */,
 				AA000300 /* qwen3-embedding-0.6b_float16_s512_static.aimodel */,
 				AA000301 /* Qwen3Tokenizer */,
 				49A7E25F2FF13DBC0076B295 /* Frameworks */,
@@ -117,6 +190,8 @@
 			isa = PBXGroup;
 			children = (
 				AA000001 /* FieldCopilot.app */,
+				AA000601 /* FieldCopilotWidgets.appex */,
+				AA000701 /* FieldCopilotSiriTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -132,13 +207,16 @@
 				AA000020 /* Frameworks */,
 				AA000022 /* Resources */,
 				49A7E2632FF13DBC0076B295 /* Embed Frameworks */,
+				AA000612 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA000613 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA000003 /* FieldCopilot */,
+				AA000604 /* Shared */,
 			);
 			name = FieldCopilot;
 			packageProductDependencies = (
@@ -152,6 +230,48 @@
 			productReference = AA000001 /* FieldCopilot.app */;
 			productType = "com.apple.product-type.application";
 		};
+		AA000600 /* FieldCopilotWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA000620 /* Build configuration list for PBXNativeTarget "FieldCopilotWidgets" */;
+			buildPhases = (
+				AA000605 /* Sources */,
+				AA000606 /* Frameworks */,
+				AA000607 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA000602 /* FieldCopilotWidgets */,
+				AA000604 /* Shared */,
+			);
+			name = FieldCopilotWidgets;
+			productName = FieldCopilotWidgets;
+			productReference = AA000601 /* FieldCopilotWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AA000700 /* FieldCopilotSiriTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA000720 /* Build configuration list for PBXNativeTarget "FieldCopilotSiriTests" */;
+			buildPhases = (
+				AA000705 /* Sources */,
+				AA000706 /* Frameworks */,
+				AA000707 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA000713 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA000702 /* FieldCopilotSiriTests */,
+			);
+			name = FieldCopilotSiriTests;
+			productName = FieldCopilotSiriTests;
+			productReference = AA000701 /* FieldCopilotSiriTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -160,7 +280,12 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2620;
-				LastUpgradeCheck = 2620;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					AA000700 = {
+						TestTargetID = AA000010;
+					};
+				};
 			};
 			buildConfigurationList = AA000050 /* Build configuration list for PBXProject "FieldCopilot" */;
 			developmentRegion = en;
@@ -173,8 +298,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AA000400 /* XCRemoteSwiftPackageReference "swift-transformers" */,
-				AA000450 /* swift-huggingface */,
-				AA000500 /* mlx-swift-lm */,
+				AA000450 /* XCRemoteSwiftPackageReference "swift-huggingface" */,
+				AA000500 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA000030 /* Products */;
@@ -182,6 +307,8 @@
 			projectRoot = "";
 			targets = (
 				AA000010 /* FieldCopilot */,
+				AA000600 /* FieldCopilotWidgets */,
+				AA000700 /* FieldCopilotSiriTests */,
 			);
 		};
 /* End PBXProject section */
@@ -196,6 +323,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA000607 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA000707 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -206,7 +347,34 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA000605 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA000705 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AA000613 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA000600 /* FieldCopilotWidgets */;
+			targetProxy = AA000611 /* PBXContainerItemProxy */;
+		};
+		AA000713 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA000010 /* FieldCopilot */;
+			targetProxy = AA000711 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AA000051 /* Debug */ = {
@@ -218,18 +386,44 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 82X9H6VJ2R;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
@@ -245,14 +439,40 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 82X9H6VJ2R;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_VERSION = 6.0;
 				VALIDATE_PRODUCT = YES;
@@ -263,15 +483,14 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AA000200 /* Secrets.xcconfig */;
 			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = FieldCopilot/FieldCopilot.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 82X9H6VJ2R;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FieldCopilot/Info.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FieldCopilot needs microphone access to record voice notes for work order creation.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "FieldCopilot uses on-device speech recognition to transcribe your voice notes into work orders.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -296,15 +515,14 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AA000200 /* Secrets.xcconfig */;
 			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = FieldCopilot/FieldCopilot.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 82X9H6VJ2R;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FieldCopilot/Info.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FieldCopilot needs microphone access to record voice notes for work order creation.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "FieldCopilot uses on-device speech recognition to transcribe your voice notes into work orders.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -322,6 +540,88 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AA000621 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FieldCopilotWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = FieldCopilot;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bu.FieldCopilot.Widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA000622 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FieldCopilotWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = FieldCopilot;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bu.FieldCopilot.Widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AA000721 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.3;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bu.FieldCopilot.SiriTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FieldCopilot;
+			};
+			name = Debug;
+		};
+		AA000722 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.3;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bu.FieldCopilot.SiriTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FieldCopilot;
 			};
 			name = Release;
 		};
@@ -346,19 +646,27 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		AA000620 /* Build configuration list for PBXNativeTarget "FieldCopilotWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000621 /* Debug */,
+				AA000622 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA000720 /* Build configuration list for PBXNativeTarget "FieldCopilotSiriTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000721 /* Debug */,
+				AA000722 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		AA000450 /* swift-huggingface */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/huggingface/swift-huggingface.git";
-			requirement = { kind = upToNextMajorVersion; minimumVersion = 0.9.0; };
-		};
-		AA000500 /* mlx-swift-lm */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
-			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.31.3; };
-		};
 		AA000400 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/huggingface/swift-transformers";
@@ -367,17 +675,49 @@
 				minimumVersion = 1.1.0;
 			};
 		};
+		AA000450 /* XCRemoteSwiftPackageReference "swift-huggingface" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/huggingface/swift-huggingface.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.0;
+			};
+		};
+		AA000500 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.31.3;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		AA000451 /* HuggingFace */ = { isa = XCSwiftPackageProductDependency; package = AA000450 /* swift-huggingface */; productName = HuggingFace; };
-		AA000501 /* MLXLLM */ = { isa = XCSwiftPackageProductDependency; package = AA000500 /* mlx-swift-lm */; productName = MLXLLM; };
-		AA000502 /* MLXLMCommon */ = { isa = XCSwiftPackageProductDependency; package = AA000500 /* mlx-swift-lm */; productName = MLXLMCommon; };
-		AA000503 /* MLXHuggingFace */ = { isa = XCSwiftPackageProductDependency; package = AA000500 /* mlx-swift-lm */; productName = MLXHuggingFace; };
 		AA000401 /* Transformers */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = AA000400 /* XCRemoteSwiftPackageReference "swift-transformers" */;
 			productName = Transformers;
+		};
+		AA000451 /* HuggingFace */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA000450 /* XCRemoteSwiftPackageReference "swift-huggingface" */;
+			productName = HuggingFace;
+		};
+		AA000501 /* MLXLLM */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA000500 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
+			productName = MLXLLM;
+		};
+		AA000502 /* MLXLMCommon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA000500 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
+			productName = MLXLMCommon;
+		};
+		AA000503 /* MLXHuggingFace */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA000500 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
+			productName = MLXHuggingFace;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

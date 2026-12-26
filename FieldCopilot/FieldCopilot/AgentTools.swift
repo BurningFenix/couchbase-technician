@@ -5,8 +5,8 @@ import FoundationModels
 
 /// One tool invocation made by the agent while answering, recorded so the
 /// chat can show a "the agent used a tool" card above the answer.
-struct ToolActivity: Sendable, Identifiable, Hashable {
-    let id = UUID()
+struct ToolActivity: Sendable, Identifiable, Hashable, Codable {
+    var id = UUID()
     /// Card title, e.g. "Refrigerant calculator".
     let title: String
     /// The inputs the model passed, e.g. "R-410A · 118 psig · 43°F line".
@@ -43,9 +43,13 @@ final class ToolCallLog: @unchecked Sendable {
 // MARK: - Refrigerant calculator (deterministic)
 
 private func f1(_ v: Double) -> String { String(format: "%.1f", v) }
+/// Whole numbers without ".0". Guarded: `Int(v)` traps on values too large
+/// for an Int, and readings and targets can come straight from user text.
+private func whole(_ v: Double) -> String {
+    abs(v) < 1e9 && v == v.rounded() ? String(Int(v)) : f1(v)
+}
 private func range(_ lo: Double, _ hi: Double) -> String {
-    let f = { (v: Double) in v == v.rounded() ? String(Int(v)) : f1(v) }
-    return lo == hi ? "\(f(lo))°F" : "\(f(lo))-\(f(hi))°F"
+    lo == hi ? "\(whole(lo))°F" : "\(whole(lo))-\(whole(hi))°F"
 }
 
 /// Superheat / subcooling / saturation math against real pressure-temperature
@@ -67,6 +71,10 @@ enum RefrigerantCalculator {
         /// Target range from the manual, as the model read it.
         var targetMinF: Double? = nil
         var targetMaxF: Double? = nil
+        /// Write the result in °C (the tech's remembered preference). The
+        /// tool does the conversion because the model can't: asked to, it
+        /// relabelled "8-12°F" as "8-12°C" and swapped numbers between units.
+        var celsius = false
 
         /// Deterministic comparison against the target. Small models misjudge
         /// "is 3.2 inside 8-12?" (observed: "3.2°F is within 8 to 12°F, no
@@ -81,27 +89,51 @@ enum RefrigerantCalculator {
 
         enum Verdict {
             case within(Double, Double), below(Double, Double, Double), above(Double, Double, Double)
+        }
 
-            var short: String {
-                switch self {
-                case .within(let lo, let hi): "within \(range(lo, hi)) target"
-                case .below(let d, let lo, let hi): "\(f1(d))°F BELOW \(range(lo, hi)) target"
-                case .above(let d, let lo, let hi): "\(f1(d))°F ABOVE \(range(lo, hi)) target"
-                }
+        // Unit helpers: absolute temperatures convert with the offset;
+        // superheat, subcooling and target ranges are DIFFERENCES (x 5/9).
+        private func temp(_ f: Double) -> String { celsius ? "\(f1((f - 32) * 5 / 9))°C" : "\(whole(f))°F" }
+        private func diff(_ f: Double) -> String { celsius ? "\(f1(f * 5 / 9))°C" : "\(f1(f))°F" }
+        private func span(_ lo: Double, _ hi: Double) -> String {
+            guard celsius else { return range(lo, hi) }
+            return lo == hi ? diff(lo) : "\(f1(lo * 5 / 9))-\(f1(hi * 5 / 9))°C"
+        }
+
+        private var verdictShort: String? {
+            switch verdict {
+            case .within(let lo, let hi)?: "within \(span(lo, hi)) target"
+            case .below(let d, let lo, let hi)?: "\(diff(d)) BELOW \(span(lo, hi)) target"
+            case .above(let d, let lo, let hi)?: "\(diff(d)) ABOVE \(span(lo, hi)) target"
+            case nil: nil
             }
         }
 
         /// Text handed back to the model as the tool output.
         var modelSummary: String {
-            let sat = String(format: "%.1f", saturationTempF)
             switch calculation {
             case .saturation:
-                return "\(refrigerant) at \(fmt(pressurePsig)) psig: saturation temperature \(sat)°F."
+                return "\(refrigerant) at \(whole(pressurePsig)) psig: saturation temperature \(temp(saturationTempF))."
             case .superheat:
-                return "\(refrigerant) suction \(fmt(pressurePsig)) psig = \(sat)°F saturation. Suction line \(fmt(lineTempF ?? 0))°F. SUPERHEAT = \(String(format: "%.1f", value ?? 0))°F.\(verdictSentence)"
+                return "\(refrigerant) suction \(whole(pressurePsig)) psig = \(temp(saturationTempF)) saturation. Suction line \(temp(lineTempF ?? 0)). SUPERHEAT = \(diff(value ?? 0)).\(verdictSentence)"
             case .subcooling:
-                return "\(refrigerant) head/liquid \(fmt(pressurePsig)) psig = \(sat)°F saturation. Liquid line \(fmt(lineTempF ?? 0))°F. SUBCOOLING = \(String(format: "%.1f", value ?? 0))°F.\(verdictSentence)"
+                return "\(refrigerant) head/liquid \(whole(pressurePsig)) psig = \(temp(saturationTempF)) saturation. Liquid line \(temp(lineTempF ?? 0)). SUBCOOLING = \(diff(value ?? 0)).\(verdictSentence)"
             }
+        }
+
+        /// The result as one or two sentences made to be heard, for Siri.
+        var spoken: String {
+            guard let value else {
+                return "\(refrigerant) at \(whole(pressurePsig)) psig saturates at \(temp(saturationTempF))."
+            }
+            let name = calculation == .superheat ? "Superheat" : "Subcooling"
+            let place: String = switch verdict {
+            case .within(let lo, let hi)?: ", inside the \(span(lo, hi)) target"
+            case .below(let d, let lo, let hi)?: ", \(diff(d)) below the \(span(lo, hi)) target"
+            case .above(let d, let lo, let hi)?: ", \(diff(d)) above the \(span(lo, hi)) target"
+            case nil: ""
+            }
+            return "\(name) is \(diff(value))\(place).\(meaningSentence.map { " " + $0 } ?? "")"
         }
 
         private var verdictSentence: String {
@@ -113,11 +145,12 @@ enum RefrigerantCalculator {
             let name = calculation == .superheat ? "Superheat" : "Subcooling"
             let where_: String
             switch verdict {
-            case .within(let lo, let hi): where_ = "is within the \(range(lo, hi)) target"
-            case .below(let d, let lo, let hi): where_ = "is \(f1(d))°F below the \(range(lo, hi)) target"
-            case .above(let d, let lo, let hi): where_ = "is \(f1(d))°F above the \(range(lo, hi)) target"
+            case .within(let lo, let hi): where_ = "is within the \(span(lo, hi)) target"
+            case .below(let d, let lo, let hi): where_ = "is \(diff(d)) below the \(span(lo, hi)) target"
+            case .above(let d, let lo, let hi): where_ = "is \(diff(d)) above the \(span(lo, hi)) target"
             }
-            return " Result: \(name) of \(f1(value ?? 0))°F \(where_). \(meaningSentence ?? "")"
+            let units = celsius ? " (All values in °C, as the technician prefers.)" : ""
+            return " Result: \(name) of \(diff(value ?? 0)) \(where_). \(meaningSentence ?? "")\(units)"
         }
 
         /// The textbook reading of an out-of-range value (matching the
@@ -136,22 +169,18 @@ enum RefrigerantCalculator {
         }
 
         var activity: ToolActivity {
-            let line = lineTempF.map { " · \(fmt($0))°F line" } ?? ""
+            let line = lineTempF.map { " · \(temp($0)) line" } ?? ""
             let headline: String
             switch calculation {
-            case .saturation: headline = "Saturation \(String(format: "%.1f", saturationTempF))°F"
-            case .superheat: headline = "Superheat \(String(format: "%.1f", value ?? 0))°F"
-            case .subcooling: headline = "Subcooling \(String(format: "%.1f", value ?? 0))°F"
+            case .saturation: headline = "Saturation \(temp(saturationTempF))"
+            case .superheat: headline = "Superheat \(diff(value ?? 0))"
+            case .subcooling: headline = "Subcooling \(diff(value ?? 0))"
             }
-            let verdictLine = verdict.map { " · \($0.short)" } ?? ""
+            let verdictLine = verdictShort.map { " · \($0)" } ?? ""
             return ToolActivity(
                 title: "Refrigerant calculator",
-                inputs: "\(refrigerant) · \(fmt(pressurePsig)) psig → \(String(format: "%.1f", saturationTempF))°F sat\(line)",
+                inputs: "\(refrigerant) · \(whole(pressurePsig)) psig → \(temp(saturationTempF)) sat\(line)",
                 result: headline + verdictLine)
-        }
-
-        private func fmt(_ v: Double) -> String {
-            v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
         }
     }
 
@@ -189,7 +218,8 @@ enum RefrigerantCalculator {
     }
 
     static func compute(calculation: String, refrigerant: String, pressurePsig: Double,
-                        lineTemperatureF: Double?, targetRange: String? = nil) throws -> Result {
+                        lineTemperatureF: Double?, targetRange: String? = nil,
+                        celsius: Bool = false) throws -> Result {
         let target = parseTarget(targetRange)
         let targetMinF = target?.0, targetMaxF = target?.1
         var calc = Calculation(rawValue: calculation.lowercased()) ?? .saturation
@@ -215,7 +245,7 @@ enum RefrigerantCalculator {
         }
         return Result(calculation: calc, refrigerant: name, pressurePsig: pressurePsig,
                       saturationTempF: sat, lineTempF: lineTemperatureF, value: value,
-                      targetMinF: targetMinF, targetMaxF: targetMaxF)
+                      targetMinF: targetMinF, targetMaxF: targetMaxF, celsius: celsius)
     }
 
     /// Accepts "R410A", "r-410a", "410A", "Puron"…; blank defaults to R-410A,
@@ -292,8 +322,13 @@ enum AgentTools {
     /// on every question, the on-device daemon can stall on long RAG prompts
     /// that don't need it (observed on macOS 27 / iOS 27).
     static func hasPressureReading(_ text: String) -> Bool {
-        text.range(of: #"\d+(\.\d+)?\s*(psig|psi|lb)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        text.range(of: pressurePattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
+
+    /// A gauge pressure as techs type it: "118 psig", "118psi", "118 lbs",
+    /// "118 pounds". Group 1 is the number. Shared by the tool gate and the
+    /// Qwen pre-computation so the two never disagree about a reading.
+    private static let pressurePattern = #"(\d+(?:\.\d+)?)\s*(?:psig|psi|lbs?|pounds)\b"#
 
     static let calculatorDescription = """
     Computes refrigerant superheat, subcooling, or saturation temperature from a gauge pressure \
@@ -304,12 +339,12 @@ enum AgentTools {
     /// Shared by every backend so all of them log and report identically.
     static func runCalculator(calculation: String, refrigerant: String, pressurePsig: Double,
                               lineTemperatureF: Double?, targetRange: String? = nil,
-                              log: ToolCallLog) -> String {
+                              technician: String? = nil, log: ToolCallLog) -> String {
         do {
             let result = try RefrigerantCalculator.compute(
                 calculation: calculation, refrigerant: refrigerant,
                 pressurePsig: pressurePsig, lineTemperatureF: lineTemperatureF,
-                targetRange: targetRange)
+                targetRange: targetRange, celsius: prefersCelsius(technician))
             log.record(result.activity)
             print("[AgentTools] \(result.modelSummary)")
             return result.modelSummary
@@ -322,6 +357,7 @@ enum AgentTools {
     // Apple Foundation model: native `Tool`.
     struct RefrigerantCalculatorTool: Tool {
         let log: ToolCallLog
+        var technician: String? = nil
         let name = AgentTools.calculatorName
         let description = AgentTools.calculatorDescription
 
@@ -344,9 +380,12 @@ enum AgentTools {
             AgentTools.runCalculator(
                 calculation: arguments.calculation, refrigerant: arguments.refrigerant,
                 pressurePsig: arguments.pressurePsig,
-                lineTemperatureF: arguments.calculation == "saturation" ? nil : arguments.lineTemperatureF,
+                // 0 is the schema's "no line temperature" value: passing it on
+                // would turn a missing reading into a confident bogus result.
+                lineTemperatureF: arguments.calculation == "saturation" || arguments.lineTemperatureF == 0
+                    ? nil : arguments.lineTemperatureF,
                 targetRange: arguments.targetRange,
-                log: log)
+                technician: technician, log: log)
         }
     }
 
@@ -377,8 +416,212 @@ enum AgentTools {
         ] as [String: any Sendable],
     ]
 
+    /// The tech's remembered unit preference, applied by the tools.
+    static func prefersCelsius(_ technician: String?) -> Bool {
+        guard let technician else { return false }
+        return TechMemoryStore.facts(for: technician).contains { f in
+            let t = f.text.lowercased()
+            return t.contains("celsius") || t.contains("°c") || t.contains("metric")
+        }
+    }
+
+    // MARK: Tech memory tool
+
+    static let rememberName = "rememberFact"
+    static let rememberDescription = """
+    Saves a lasting fact about the technician you're helping - a preference (units, level of detail), their \
+    experience, or tools and kit they do or don't carry - so future chats can use it. Not for readings, \
+    fault codes or other details of the current job.
+    """
+
+    static func runRemember(fact: String, technician: String, log: ToolCallLog) -> String {
+        let added = TechMemoryStore.add(fact, for: technician)
+        log.record(ToolActivity(title: "Memory", inputs: "Saved about \(technician)", result: fact))
+        print("[AgentTools] Remember (\(technician)): \(fact)\(added ? "" : " [already known]")")
+        return added ? "Saved." : "Already remembered."
+    }
+
+    struct RememberTool: Tool {
+        let technician: String
+        let log: ToolCallLog
+        let name = AgentTools.rememberName
+        let description = AgentTools.rememberDescription
+
+        @Generable
+        struct Arguments {
+            @Guide(description: "The fact as one short third-person sentence, e.g. 'Prefers temperatures in °C.'")
+            var fact: String
+        }
+
+        func call(arguments: Arguments) async throws -> String {
+            AgentTools.runRemember(fact: arguments.fact, technician: technician, log: log)
+        }
+    }
+
+    static let rememberSchema: [String: any Sendable] = [
+        "type": "function",
+        "function": [
+            "name": rememberName,
+            "description": rememberDescription,
+            "parameters": [
+                "type": "object",
+                "properties": [
+                    "fact": ["type": "string", "description": "The fact as one short third-person sentence, e.g. 'Prefers temperatures in °C.'"] as [String: any Sendable],
+                ] as [String: any Sendable],
+                "required": ["fact"],
+            ] as [String: any Sendable],
+        ] as [String: any Sendable],
+    ]
+
+    /// Whether a message sounds like the tech telling us about themselves.
+    /// The Foundation model only gets the memory tool then (same daemon
+    /// stall concern as the calculator); Qwen and OpenAI always have it.
+    static func mentionsSelf(_ text: String) -> Bool {
+        // The iPhone keyboard types curly apostrophes ("I’m", "don’t"), which
+        // never matched the straight ones below - so on a phone this check
+        // only ever fired on the word "remember".
+        let t = normalized(text)
+        return ["remember", "prefer", "rather", " i like", " i always", " i usually", " i never", " i don't",
+                " i dont", " i do not", " i use ", " i work", " i'm ", " im ", " i am ", " i've ", " ive ",
+                " my ", " we usually", " our van", " call me", " years", " carry", " junior", " senior",
+                " step-by-step", " step by step"].contains { t.contains($0) }
+    }
+
+    private static func normalized(_ text: String) -> String {
+        " " + text.lowercased()
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+            .replacingOccurrences(of: "\u{2018}", with: "'") + " "
+    }
+
+    /// Stricter than `mentionsSelf`: the message states a lasting fact, so
+    /// the model is offered the memory tool. Excludes bare "my"/"I'm", which
+    /// match ordinary questions ("What's my superheat?") and cost Qwen a full
+    /// extra pass whenever it called the tool needlessly. The broader
+    /// background extraction pass still catches the rest.
+    static func statesLastingFact(_ text: String) -> Bool {
+        let t = normalized(text)
+        return ["prefer", "rather", "remember", " i always", " i usually", " i never", " i don't carry", " i dont carry",
+                " i do not carry", " i carry", " i work", " years", " call me", " junior", " senior",
+                "step by step", "step-by-step"].contains { t.contains($0) }
+    }
+
+    /// Whether a message might report a fix (worth the background fix check).
+    /// Only a question with no fix verb is skipped: "What's my superheat?"
+    /// never reports a fix, "Found it — … re-routed it" does.
+    static func mightReportFix(_ text: String) -> Bool {
+        let t = normalized(text)
+        guard t.trimmingCharacters(in: .whitespaces).hasSuffix("?") else { return true }
+        return ["found", "fixed", "replaced", "re-routed", "rerouted", "swapped", "cleaned", "tightened", "repaired",
+                "reseated", "re-seated", "re-strapped", "turned out", "it was", "was the", "was clogged", "was loose",
+                "was bad", "cleared", "sorted it", "changed", "installed", "adjusted", "flushed", "reset", "blew",
+                "unplugged"].contains { t.contains($0) }
+    }
+
+    // MARK: Reading pre-computation (Qwen)
+
+    private static func matches(_ pattern: String, in text: String) -> [NSTextCheckingResult] {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    private static func number(_ m: NSTextCheckingResult, _ group: Int, in text: String) -> Double? {
+        guard let r = Range(m.range(at: group), in: text) else { return nil }
+        return Double(text[r])
+    }
+
+    /// For Qwen: when a message holds one unambiguous reading, run the
+    /// calculator in code before generating, so the answer needs ONE pass
+    /// instead of two (each Qwen tool round re-prefills the whole prompt:
+    /// ~5 s on a Mac, more on a phone). Returns the tool's result sentence,
+    /// or nil to leave it to the model's tool call. Strict on purpose: one
+    /// psig value, one °F value, one clear calculation, and one target range
+    /// found in a manual source next to the measurement word.
+    static func precomputeReading(question: String, sources: [SearchResult], refrigerant: String?,
+                                  technician: String?, log: ToolCallLog) -> String? {
+        func skip(_ why: String) -> String? {
+            if hasPressureReading(question) { print("[AgentTools] Reading not pre-computed: \(why)") }
+            return nil
+        }
+        let pressures = matches(pressurePattern, in: question)
+        guard pressures.count == 1, let psig = number(pressures[0], 1, in: question) else { return skip("needs exactly one psig value") }
+        let temps = matches(#"(\d+(?:\.\d+)?)\s*(?:°\s*F|º\s*F|degrees?\s*F\b|deg\s*F\b)"#, in: question)
+        guard temps.count == 1, let lineF = number(temps[0], 1, in: question) else { return skip("needs exactly one °F value") }
+        guard matches(#"\d\s*(?:°\s*C|degrees?\s*C\b)"#, in: question).isEmpty else { return skip("°C value present") }
+
+        let q = question.lowercased()
+        let suction = q.contains("suction")
+        let liquidSide = q.contains("head") || q.contains("liquid") || q.contains("discharge")
+        guard suction != liquidSide else { return skip("ambiguous: suction and liquid side both/neither named") }
+        let calculation = suction ? "superheat" : "subcooling"
+        let keyword = suction ? "superheat" : "subcool"
+
+        // Refrigerant: from the question if named, else the unit's.
+        let named: String? = {
+            let compact = q.replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
+            if compact.contains("r410a") || compact.contains("puron") { return "R-410A" }
+            if compact.contains("r134a") { return "R-134a" }
+            if compact.contains("r22") { return "R-22" }
+            if compact.contains("r32") { return "R-32" }
+            return nil
+        }()
+        if let named, let refrigerant, named != refrigerant { return skip("question names \(named), unit is \(refrigerant)") }
+
+        guard let target = manualTarget(for: suction ? .superheat : .subcooling, in: sources) else {
+            return skip("no single target range near '\(keyword)' in the manual sources")
+        }
+
+        let result = runCalculator(calculation: calculation, refrigerant: named ?? refrigerant ?? "R-410A",
+                                   pressurePsig: psig, lineTemperatureF: lineF,
+                                   targetRange: "\(target.0) to \(target.1)", technician: technician, log: log)
+        guard !result.hasPrefix("Calculator error") else { return skip(result) }
+        print("[AgentTools] Reading pre-computed for Qwen (one generation pass): \(calculation), target \(target.0)-\(target.1)°F")
+        return result
+    }
+
+    /// The target range the manual gives for a measurement, or nil when no
+    /// source gives one or a source gives two. Looks at the best-ranked MANUAL
+    /// source (never the work-order briefing or service history, whose dates
+    /// look like "N-M") with exactly one range in °F within ~80 characters of
+    /// the measurement word and no other measurement word in between.
+    static func manualTarget(for calculation: RefrigerantCalculator.Calculation, in sources: [SearchResult]) -> (Double, Double)? {
+        guard calculation != .saturation else { return nil }
+        let keyword = calculation == .superheat ? "superheat" : "subcool"
+        let other = calculation == .superheat ? "subcool" : "superheat"
+        for source in sources where !source.isFieldNote && source.page > 0 {
+            // Every index below is into `lower`: lowercasing can change a
+            // string's length ("İ"), so indices from the original text
+            // must never be used on the lowercased copy.
+            let lower = source.text.lowercased()
+            var found: [(Double, Double)] = []
+            for m in matches(#"(?<![\d.-])(\d{1,2}(?:\.\d)?)\s*(?:to|-|–)\s*(\d{1,2}(?:\.\d)?)(?![\d-])\s*(?:°\s*F|degrees?\s*F\b)"#, in: lower) {
+                guard let lo = number(m, 1, in: lower), let hi = number(m, 2, in: lower), lo < hi,
+                      let range = Range(m.range, in: lower) else { continue }
+                let start = lower.distance(from: lower.startIndex, to: range.lowerBound)
+                let end = lower.distance(from: lower.startIndex, to: range.upperBound)
+                let window = lower.index(lower.startIndex, offsetBy: max(0, start - 80))..<lower.index(lower.startIndex, offsetBy: min(lower.count, end + 80))
+                var near = false
+                var searchFrom = window.lowerBound
+                while let hit = lower.range(of: keyword, range: searchFrom..<window.upperBound) {
+                    let between = hit.lowerBound < range.lowerBound
+                        ? lower[hit.upperBound..<range.lowerBound] : lower[range.upperBound..<hit.lowerBound]
+                    if !between.contains(other) { near = true; break }
+                    searchFrom = hit.upperBound
+                }
+                if near, !found.contains(where: { $0 == (lo, hi) }) { found.append((lo, hi)) }
+            }
+            if found.count == 1 { return found[0] }
+            if found.count > 1 { return nil }
+        }
+        return nil
+    }
+
     /// Dispatches a JSON-arguments tool call (MLX or OpenAI) by name.
-    static func dispatch(name: String, arguments: [String: Any], log: ToolCallLog) -> String {
+    static func dispatch(name: String, arguments: [String: Any], log: ToolCallLog,
+                         technician: String? = nil) -> String {
+        if name == rememberName {
+            guard let technician, let fact = arguments["fact"] as? String else { return "Nothing saved." }
+            return runRemember(fact: fact, technician: technician, log: log)
+        }
         guard name == calculatorName else { return "Unknown tool '\(name)'." }
         func number(_ key: String) -> Double? {
             switch arguments[key] {
@@ -398,6 +641,6 @@ enum AgentTools {
             pressurePsig: pressure,
             lineTemperatureF: number("lineTemperatureF"),
             targetRange: arguments["targetRange"].map { "\($0)" },
-            log: log)
+            technician: technician, log: log)
     }
 }

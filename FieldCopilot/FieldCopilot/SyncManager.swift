@@ -6,11 +6,10 @@ final class SyncManager: @unchecked Sendable {
     private var listenerToken: ListenerToken?
 
     func start(
-        database: Database,
         collections: [Collection],
         username: String,
         password: String,
-        onChange: @escaping @Sendable (String, String, String?) -> Void
+        onChange: @escaping @Sendable (_ activity: String, _ error: String?) -> Void
     ) throws {
         guard let url = URL(string: SyncConfig.endpointURL) else { return }
         let target = URLEndpoint(url: url)
@@ -42,9 +41,7 @@ final class SyncManager: @unchecked Sendable {
             case .busy: activity = "busy"
             @unknown default: activity = "unknown"
             }
-            let progress = "\(s.progress.completed)/\(s.progress.total)"
-            let error = s.error?.localizedDescription
-            onChange(activity, progress, error)
+            onChange(activity, s.error?.localizedDescription)
         }
 
         replicator.start()

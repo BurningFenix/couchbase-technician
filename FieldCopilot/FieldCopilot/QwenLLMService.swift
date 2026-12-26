@@ -35,8 +35,6 @@ actor QwenLLMService {
 
     private init() {}
 
-    var isLoaded: Bool { container != nil }
-
     /// Exact token count with Qwen's own tokenizer; nil until loaded.
     func tokenCount(_ text: String) async -> Int? {
         guard let container else { return nil }
@@ -107,26 +105,31 @@ actor QwenLLMService {
         }
 
         onProgress?(LoadProgress(message: "Loading \(name) into memory… (20-40s)", fraction: nil))
-        container = try await withThrowingTaskGroup(of: ModelContainer?.self) { group in
-            group.addTask {
-                try await LLMModelFactory.shared.loadContainer(
-                    from: directory,
-                    using: #huggingFaceTokenizerLoader()
-                )
-            }
-            group.addTask {
-                try await Task.sleep(for: .seconds(Self.stallTimeout))
-                throw QwenError.loadStalled(name)
-            }
-            defer { group.cancelAll() }
-            // The loader finishes first on success; the watchdog only wins if
-            // building the model hangs past the timeout.
-            while let result = try await group.next() {
-                if let container = result { return container }
-            }
-            throw QwenError.loadStalled(name)
+        // The loader finishes first on success; the watchdog only wins if
+        // building the model hangs past the timeout.
+        let loaded = try await withDeadline(seconds: Self.stallTimeout, timeoutError: QwenError.loadStalled(name)) {
+            try await LLMModelFactory.shared.loadContainer(
+                from: directory,
+                using: #huggingFaceTokenizerLoader()
+            )
         }
-        print("[QwenLLMService] Model loaded")
+        // Warm-up: Metal kernels (incl. Qwen3.5's gated-delta kernels) are
+        // compiled on first use, so run one short pass now rather than on the
+        // tech's first question. >128 tokens so the chunked-prefill path is
+        // built too, and 2 output tokens for the decode kernels. Done before
+        // `container` is set, so a question arriving meanwhile awaits this
+        // same load instead of running alongside it.
+        onProgress?(LoadProgress(message: "Warming up \(name)…", fraction: nil))
+        let warmStart = Date()
+        var warm = GenerateParameters()
+        warm.maxTokens = 2
+        warm.prefillStepSize = 128
+        warm.kvBits = 4
+        _ = try? await ChatSession(loaded, generateParameters: warm, additionalContext: ["enable_thinking": false])
+            .respond(to: String(repeating: "Check the superheat and subcooling on the rooftop unit. ", count: 20))
+        Self.releaseCachedMemory()
+        container = loaded
+        print("[QwenLLMService] Model loaded (warm-up \(String(format: "%.1f", Date().timeIntervalSince(warmStart)))s)")
     }
 
     /// `tools` are OpenAI-style function schemas; when the model emits a tool
@@ -175,10 +178,15 @@ actor QwenLLMService {
             // Qwen3.5 dropped the "/no_think" soft switch; thinking is turned
             // off through the chat template instead (it then emits an empty
             // <think></think>, which stripThinking removes).
+            // Tools only on the first round: after a tool result the model
+            // should answer. Re-offering them let it chain more calls at
+            // random (3-4 full passes, each re-reading the whole prompt).
+            // The chat template only uses `tools` for its preamble, so the
+            // earlier tool call still renders in the history.
             let session = ChatSession(
                 container, instructions: instructions, generateParameters: parameters,
                 additionalContext: ["enable_thinking": false],
-                tools: tools)
+                tools: round == 1 ? tools : nil)
 
             var raw = ""
             var calls: [ToolCall] = []
@@ -190,8 +198,11 @@ actor QwenLLMService {
                     if !display.isEmpty { onPartial?(display) }
                 case .toolCall(let call):
                     calls.append(call)
-                case .info:
-                    break
+                case .info(let info):
+                    // Per-pass timing: prefill (prompt) vs decode speed.
+                    print(String(format: "[Qwen] round=%d promptTok=%d prefill=%.2fs (%.0f tok/s) genTok=%d decode=%.2fs (%.1f tok/s)",
+                                 round, info.promptTokenCount, info.promptTime, info.promptTokensPerSecond,
+                                 info.generationTokenCount, info.generateTime, info.tokensPerSecond))
                 }
             }
             text = Self.stripThinking(raw)

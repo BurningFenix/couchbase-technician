@@ -6,11 +6,34 @@ enum AppTab: Hashable {
 }
 
 /// Cross-tab navigation: detail screens can jump to Ask with an asset
-/// context attached.
+/// context attached, and Siri can open a job, unit or part.
 @Observable
 @MainActor
 final class AppRouter {
+    static let shared = AppRouter()
+
     var selectedTab: AppTab = .work
+    var workPath: [String] = []
+    var assetsPath = NavigationPath()
+    /// The part Siri asked to show; the Parts screen scrolls to it.
+    var partToShow: String?
+    /// The job screen being looked at, so Siri knows what "this job" is.
+    var viewedJobId: String?
+
+    func open(job id: String) {
+        selectedTab = .work
+        workPath = [id]
+    }
+
+    func open(asset id: String) {
+        selectedTab = .assets
+        assetsPath = NavigationPath([id])
+    }
+
+    func open(part id: String) {
+        selectedTab = .parts
+        partToShow = id
+    }
 }
 
 struct ContentView: View {
@@ -65,6 +88,16 @@ struct ContentView: View {
         .task {
             await dbManager.initialize()
             chatEngine.prewarmQwenIfNeeded()
+            guard dbManager.isReady else { return }
+            JobClock.shared.resume()
+            chatEngine.sendPendingQuestion()
+            FieldIndex.refresh()
+        }
+        // Keeps the Lock Screen and Siri's index in step with every change:
+        // the checklist, Siri, sync, a reset, or the other tech signing in.
+        .onChange(of: dbManager.workOrdersRevision) {
+            JobActivity.update()
+            FieldIndex.refresh()
         }
     }
 }

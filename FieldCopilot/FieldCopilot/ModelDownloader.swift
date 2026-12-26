@@ -25,14 +25,14 @@ enum ModelDownloader {
     static func localDirectory(repo: String, revision: String) -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base
-            .appendingPathComponent("Models", isDirectory: true)
-            .appendingPathComponent(repo.replacingOccurrences(of: "/", with: "--"), isDirectory: true)
-            .appendingPathComponent(revision, isDirectory: true)
+            .appending(path: "Models", directoryHint: .isDirectory)
+            .appending(path: repo.replacingOccurrences(of: "/", with: "--"), directoryHint: .isDirectory)
+            .appending(path: revision, directoryHint: .isDirectory)
     }
 
     static func isDownloaded(repo: String, revision: String) -> Bool {
         FileManager.default.fileExists(
-            atPath: localDirectory(repo: repo, revision: revision).appendingPathComponent(".complete").path)
+            atPath: localDirectory(repo: repo, revision: revision).appending(path: ".complete").path(percentEncoded: false))
     }
 
     /// Ensures every model file is on disk and returns the local directory.
@@ -42,8 +42,8 @@ enum ModelDownloader {
         onProgress: @escaping @Sendable (Progress) -> Void
     ) async throws -> URL {
         let dir = localDirectory(repo: repo, revision: revision)
-        let marker = dir.appendingPathComponent(".complete")
-        if FileManager.default.fileExists(atPath: marker.path) { return dir }
+        let marker = dir.appending(path: ".complete")
+        if FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) { return dir }
 
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // Weights are re-downloadable; keep them out of iCloud/iTunes backups.
@@ -57,8 +57,8 @@ enum ModelDownloader {
         var done: Int64 = 0
 
         for file in files {
-            let dest = dir.appendingPathComponent(file.path)
-            if let size = (try? FileManager.default.attributesOfItem(atPath: dest.path))?[.size] as? Int64,
+            let dest = dir.appending(path: file.path)
+            if let size = (try? FileManager.default.attributesOfItem(atPath: dest.path(percentEncoded: false)))?[.size] as? Int64,
                size == file.size {
                 done += file.size
                 onProgress(Progress(completedBytes: done, totalBytes: total))
@@ -66,7 +66,9 @@ enum ModelDownloader {
             }
             try FileManager.default.createDirectory(
                 at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let url = URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.path)")!
+            guard let url = URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.path)") else {
+                throw DownloadError.listingFailed
+            }
             let base = done
             try await FileDownload.run(from: url, to: dest) { written in
                 onProgress(Progress(completedBytes: base + written, totalBytes: total))
@@ -74,7 +76,7 @@ enum ModelDownloader {
             done += file.size
         }
 
-        FileManager.default.createFile(atPath: marker.path, contents: nil)
+        FileManager.default.createFile(atPath: marker.path(percentEncoded: false), contents: nil)
         return dir
     }
 
@@ -85,13 +87,18 @@ enum ModelDownloader {
     }
 
     private static func listFiles(repo: String, revision: String) async throws -> [HubFile] {
-        let url = URL(string: "https://huggingface.co/api/models/\(repo)/tree/\(revision)")!
+        guard let url = URL(string: "https://huggingface.co/api/models/\(repo)/tree/\(revision)") else {
+            throw DownloadError.listingFailed
+        }
         let (data, response) = try await URLSession.shared.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw DownloadError.listingFailed
         }
+        // Paths come from the network and become local file paths: never
+        // let one climb out of the model directory.
         return try JSONDecoder().decode([HubFile].self, from: data).filter {
             $0.type == "file" && wantedExtensions.contains(($0.path as NSString).pathExtension)
+                && !$0.path.hasPrefix("/") && !$0.path.split(separator: "/").contains("..")
         }
     }
 

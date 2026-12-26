@@ -41,6 +41,18 @@ struct ServiceRecord: Identifiable, Codable, Sendable {
     var date: String
     var summary: String
     var technician: String
+
+    // Unit memory: structured detail written when a job is completed
+    // (older and seeded records may have none of these).
+    var workOrder: String?
+    var faultCode: String?
+    var readings: [String]?
+    var cause: String?
+    /// Short canonical cause ("EEV harness chafed"), reused across jobs so
+    /// past fixes for a fault can be counted.
+    var causeCategory: String?
+    var fix: String?
+    var partsUsed: [String]?
 }
 
 struct Part: Identifiable, Codable, Sendable {
@@ -119,6 +131,20 @@ struct FieldNote: Identifiable, Codable, Sendable {
     var author: String
     var assetModel: String
     var createdAt: String
+
+    // Team memory: how much the team trusts this note, and what replaced it.
+    var confirmedBy: [String]?
+    var disputedBy: [String]?
+    var supersededBy: String?
+    var supersedes: String?
+    var faultCode: String?
+    var causeCategory: String?
+    /// The work order it came from, so it isn't double-counted with that
+    /// job's service record.
+    var workOrder: String?
+
+    /// Confirmations minus disputes; negative means the team doubts it.
+    var trust: Int { (confirmedBy?.count ?? 0) - (disputedBy?.count ?? 0) }
 }
 
 struct SeedData: Codable {
@@ -139,8 +165,13 @@ struct SearchResult: Sendable {
     /// Set when the hit came from the shared fieldNotes collection
     /// rather than the manuals.
     var fieldNoteAuthor: String?
+    /// Field notes only: techs who confirmed / disputed it.
+    var noteConfirmedBy: [String] = []
+    var noteDisputedBy: [String] = []
 
     var isFieldNote: Bool { fieldNoteAuthor != nil }
+    /// The job-chat briefing ChatEngine puts first in the context.
+    var isWorkOrderBriefing: Bool { chunkId.hasPrefix("wo::") }
 }
 
 /// A search hit annotated with its position in each of the three

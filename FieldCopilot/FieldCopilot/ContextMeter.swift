@@ -64,18 +64,20 @@ enum ContextMeter {
     ) async -> ContextUsage {
         let counter = Counter(backend: backend)
 
-        // Instructions plus whatever the backend adds for tools and schema.
-        var instructions = await counter.count(AIService.answerInstructions)
-        if backend == .onDevice, let extra = try? await foundationOverhead() {
-            instructions += extra
-        } else {
-            instructions += await counter.count(String(describing: AgentTools.calculatorSchema))
-        }
-
-        var workOrderTokens = 0
-        if let workOrder { workOrderTokens = await counter.count(AIService.contextBlock(for: [workOrder])) }
-        let manualTokens = sources.isEmpty ? 0 : await counter.count(AIService.contextBlock(for: sources))
-        let conversationTokens = conversation.isEmpty ? 0 : await counter.count(AIService.historyBlock(for: conversation))
+        // The variable parts are counted concurrently (each count is a
+        // round-trip to the model daemon on Foundation); the fixed part
+        // (instructions + tool and schema definitions) is counted once per
+        // backend and cached - it was recounted on every message.
+        let workOrderText = workOrder.map { AIService.contextBlock(for: [$0]) } ?? ""
+        let manualText = sources.isEmpty ? "" : AIService.contextBlock(for: sources)
+        let historyText = conversation.isEmpty ? "" : AIService.historyBlock(for: conversation)
+        async let workOrderCount = counter.count(workOrderText)
+        async let manualCount = counter.count(manualText)
+        async let conversationCount = counter.count(historyText)
+        let instructions = await fixedTokens(backend: backend, counter: counter)
+        let workOrderTokens = await workOrderCount
+        let manualTokens = await manualCount
+        let conversationTokens = await conversationCount
 
         var conversationLabel: String
         switch (summaryTurns > 0, liveTurns) {
@@ -97,6 +99,27 @@ enum ContextMeter {
             modelName: modelName(for: backend),
             segments: segments,
             isExact: await counter.isExact)
+    }
+
+    private static let fixedCache = FixedCountCache()
+
+    private static func fixedTokens(backend: AIService.ModelBackend, counter: Counter) async -> Int {
+        if let cached = await fixedCache.value(for: backend) { return cached }
+        var tokens = await counter.count(AIService.answerInstructions)
+        if backend == .onDevice, let extra = try? await foundationOverhead() {
+            tokens += extra
+        } else {
+            tokens += await counter.count(String(describing: AgentTools.calculatorSchema))
+        }
+        // Only cache exact counts (Qwen's tokenizer may not be loaded yet).
+        if await counter.isExact { await fixedCache.store(tokens, for: backend) }
+        return tokens
+    }
+
+    private actor FixedCountCache {
+        private var counts: [String: Int] = [:]
+        func value(for backend: AIService.ModelBackend) -> Int? { counts[backend.rawValue] }
+        func store(_ value: Int, for backend: AIService.ModelBackend) { counts[backend.rawValue] = value }
     }
 
     /// Tool definitions and the guided-answer schema are injected into the
