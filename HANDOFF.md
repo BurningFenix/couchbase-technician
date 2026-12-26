@@ -94,7 +94,7 @@ Never commit or print the contents of `.env`, `Secrets.xcconfig` or
 
 ## 3. Work since `4972d54`
 
-Committed on the `siri-ai-live-activity` branch on 2026-12-26, except for the
+Committed to `main` on 2026-12-26, except for the
 personal signing and scheme edits described below:
 
 - **Agent memory**
